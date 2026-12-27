@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Linux launcher for one opted-in Go module. Does not edit Codex settings on run.
+set -euo pipefail
+here="$(cd -- "$(dirname -- "$0")" && pwd -P)"
+dev="$(cd -- "$here/../../../.." && pwd -P)"
+# Automatic sibling paths only apply to the original experiment layout.
+if [[ $here != "$dev/go-agent-task-controller/experiments/speed/go-workflow" ]]; then
+  dev=/dev/null
+fi
+die() {
+  printf '%s\n' "$1" >&2
+  if [[ $mode == --verify ]]; then
+    printf '%s\n' '{"status":"unavailable","evidence":[]}'
+  fi
+  exit 2
+}
+mode=${1:-}
+find_tool() {
+  local override=$1 name=$2 fallback=$3
+  if [[ -n $override ]]; then
+    [[ $override = /* && -f $override && -x $override ]] || return 1
+    realpath -- "$override"
+  elif [[ -x $fallback ]]; then realpath -- "$fallback"
+  elif command -v "$name" >/dev/null; then command -v "$name"
+  else return 1
+  fi
+}
+case "${1:-}" in
+  --install)
+    cli="$(find_tool "${CODEX_V7:-}" codex "$dev/codex/codex-rs/target/local/codex-v7")" || die "Missing Codex CLI"
+    "$cli" plugin marketplace add "$here"
+    "$cli" plugin add go-workflow@go-local
+    exit 0 ;;
+  --help)
+    printf '%s\n' 'go-codex --install    Add the local plugin to the active CODEX_HOME' \
+      'go-codex --verify     Run the isolated suite and any GO_WORKFLOW_CONTRACT file' \
+      'go-codex --check      Check the local module and tools without starting Codex' \
+      'go-codex [args...]    Run Codex from the selected Go module root after installing' \
+      'Set CODEX_V7, GO_BIN and GOMODCACHE for alternate local paths.' \
+      'Optional GO_WORKFLOW_CONTRACT=/path/to/foo_test.go and GO_WORKFLOW_PACKAGE=relative/dir.'
+    exit 0 ;;
+esac
+if [[ $mode == --verify && $# != 1 ]]; then die 'Unexpected arguments to --verify.'; fi
+[[ -f go.mod && ! -L go.mod ]] || die 'Run from a trusted Go module root.'
+[[ -x /usr/bin/bwrap && -x /usr/bin/python3 ]] || die 'Missing bwrap or Python 3.'
+/usr/bin/bwrap --help | grep -q -- --tmp-overlay || die 'bwrap needs --tmp-overlay.'
+go="$(find_tool "${GO_BIN:-}" go "$dev/tools/go/bin/go")" || die "Missing Go SDK"
+export PATH="$(dirname -- "$go"):$PATH"
+if [[ -z ${GOMODCACHE:-} && -d $dev/go/pkg/mod && $go == "$dev/tools/go/bin/go" ]]; then
+  export GOMODCACHE="$dev/go/pkg/mod"
+fi
+GO_WORKFLOW_ROOT="$(pwd -P)"
+GO_WORKFLOW_SDK="$(GOTOOLCHAIN=local "$go" env GOROOT)" || die "Cannot locate GOROOT."
+GO_WORKFLOW_MODULES="$(GOTOOLCHAIN=local "$go" env GOMODCACHE)" || die "Cannot locate GOMODCACHE."
+export GO_WORKFLOW_ROOT GO_WORKFLOW_SDK GO_WORKFLOW_MODULES
+[[ -d "$GO_WORKFLOW_MODULES" ]] || die 'The local Go module cache is missing.'
+if [[ ${1:-} == --verify ]]; then
+  exec /usr/bin/python3 -I -S "$here/plugins/go-workflow/hooks/workflow.py" gate
+fi
+cli="$(find_tool "${CODEX_V7:-}" codex "$dev/codex/codex-rs/target/local/codex-v7")" || die "Missing Codex CLI"
+if [[ ${1:-} == --check ]]; then
+  printf 'Codex %s\nGo %s\nModule %s\nDependencies %s\n' "$cli" "$go" "$GO_WORKFLOW_ROOT" "$GO_WORKFLOW_MODULES"
+  exit 0
+fi
+exec "$cli" "$@"

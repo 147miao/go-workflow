@@ -1,0 +1,6 @@
+{
+  "name": "go-workflow",
+  "version": "0.1.1",
+  "description": "Locate Go declarations, batch related work and check the Go suite in an isolated local environment.",
+  "hooks": "./hooks/hooks.json"
+}

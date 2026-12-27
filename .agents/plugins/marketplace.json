@@ -1,0 +1,6 @@
+{
+  "name": "go-local",
+  "plugins": [
+    {"name": "go-workflow", "source": {"source": "local", "path": "./plugins/go-workflow"}}
+  ]
+}

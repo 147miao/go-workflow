@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {"hooks": [{"type": "command", "command": "/usr/bin/python3 -I -S \"${PLUGIN_ROOT}/hooks/workflow.py\" start", "timeout": 5}]}
+    ],
+    "Stop": [
+      {"hooks": [{"type": "command", "command": "/usr/bin/python3 -I -S \"${PLUGIN_ROOT}/hooks/workflow.py\" verify", "timeout": 155}]}
+    ]
+  }
+}
